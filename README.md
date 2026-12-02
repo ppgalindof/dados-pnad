@@ -46,6 +46,30 @@ Para gerar somente a gold com a silver disponível, execute `python mscript.py -
 
 **Renda e períodos da revisão de 23/11/2026.** O perfil de idade, escolaridade e população usa o 3º trimestre de 2026. A renda usa os quatro trimestres da 5ª visita de 2025. A data de publicação do ZIP desta visita é 16/10/2026. A da 1ª visita do mesmo ano é 23/09/2026. A numeração da visita identifica uma etapa de acompanhamento do domicílio. O ano da renda continua sendo 2025. A comparação por data de publicação das visitas é uma escolha deste projeto. [Arquivos da primeira visita](https://ftp.ibge.gov.br/Trabalho_e_Rendimento/Pesquisa_Nacional_por_Amostra_de_Domicilios_continua/Anual/Microdados/Visita/Visita_1/Dados/) · [Arquivos da quinta visita](https://ftp.ibge.gov.br/Trabalho_e_Rendimento/Pesquisa_Nacional_por_Amostra_de_Domicilios_continua/Anual/Microdados/Visita/Visita_5/Dados/)
 
+### Visão municipal da população
+
+O arquivo [populacao_total.csv](visões/populacao_total.csv) reúne a população total da gold, as faixas B (B1 + B2) e C (C1 + C2) de renda domiciliar total, a população de 18 a 35 anos completos e as duas colunas de cônjuge ou companheiro da pessoa responsável pelo domicílio. Cada indicador conta pessoas separadamente e as colunas de referência informam o trimestre da população e da idade e o ano da renda e da convivência conjugal.
+
+Para fechar o intervalo exato de 18 a 35 anos, o script soma as faixas municipais de 20 a 34 anos e acrescenta as estimativas estaduais de 18 a 19 anos e de 35 anos. Os dois recortes são distribuídos pelo método dos maiores restos, usando como pesos as populações municipais nas respectivas faixas de 15 a 19 anos e de 35 a 39 anos da gold. Os totais por UF reproduzem a soma das idades individuais na bronze.
+
+Para atualizar a visão depois de atualizar a bronze e a gold, execute `python scripts/gerar_visao_populacao.py`.
+
+O arquivo [calculo_tam.csv](vis%C3%B5es/calculo_tam.csv), na pasta `visões`, foi elaborado com base na 6ª edição da pesquisa da Okiar Intelligence sobre consórcios, encomendada pela Associação Brasileira de Administradoras de Consórcios (ABAC) e divulgada em julho de 2026. [Publicação da ABAC](https://abac.org.br/sistema-downloads/materia-extra-de-julho-2026-dados-da-6a-edicao-da-pesquisa-da-okiar/?utm_source=chatgpt.com)
+
+### Convivência conjugal na PNAD Contínua
+
+A PNAD Contínua registra o vínculo de cada morador com a pessoa responsável pelo domicílio na variável `V2005`. Os dois códigos que identificam diretamente convivência conjugal com a pessoa responsável estão na tabela abaixo. O questionário reúne cônjuges e companheiros em uma mesma categoria por sexo relativo ao responsável. Por isso, os campos descrevem a condição no domicílio. A pesquisa usada neste projeto carece de uma variável de estado civil legal para tabular solteiros, casados, separados, divorciados e viúvos. [Questionário da PNAD Contínua, parte 2, quesito 5](https://www.ibge.gov.br/biblioteca/visualizacao/instrumentos_de_coleta/doc5670.pdf)
+
+| Coluna | Conteúdo |
+| --- | --- |
+| `conjuge_ou_companheiro_do_responsavel_sexo_diferente` | Estimativa de moradores no código 02 de `V2005`. |
+| `conjuge_ou_companheiro_do_responsavel_mesmo_sexo` | Estimativa de moradores no código 03 de `V2005`. |
+| `ano_convivencia_pnadc` | Ano dos microdados anuais utilizados na silver e na gold. Na bronze, a referência já está em `ano_renda` e `visita_renda`. |
+
+Cada coluna de contagem soma o peso de expansão anual calibrado `V1032` dos moradores enquadrados no respectivo código dentro da UF. A estimativa estadual é arredondada para pessoas inteiras. Cada domicílio contribui com os moradores declarados nos códigos 02 e 03. A pessoa responsável aparece no código 01 do questionário e fica fora dessas duas contagens. Por exemplo, um domicílio com a pessoa responsável e seu cônjuge de sexo diferente acrescenta à primeira coluna somente o peso do registro do cônjuge. Vínculos conjugais entre outros moradores ficam fora do alcance desse indicador.
+
+O pipeline apura os dois códigos na mesma leitura usada para a renda anual, usando o mesmo ano, visita e layout. A presente base usa os quatro trimestres da 5ª visita de 2025. Na gold, os valores municipais são estimativas distribuídas a partir das contagens estaduais. O programa usa os mesmos pesos populacionais municipais e distribui as duas categorias junto com um saldo de demais moradores, usado somente no cálculo. A soma de cada coluna municipal por UF reproduz a contagem da silver. Para atualizar os indicadores com a extração completa, execute `python mscript.py`.
+
 ### Tratamentos e critérios de publicação da silver
 
 1. **Estrutura.** Lê CSV UTF-8 com ou sem BOM, separado por ponto e vírgula. Exige os campos fixos produzidos pela bronze e ao menos uma coluna de idade no padrão `idade_NNN`, entre 000 e 130. Agrupa as idades observadas em faixas de cinco anos, em ordem crescente. Cabeçalhos duplicados, campos inesperados, linhas com quantidade incorreta de campos e valores em branco geram erro. Um zero explícito continua valendo zero.

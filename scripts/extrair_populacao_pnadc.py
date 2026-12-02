@@ -12,9 +12,9 @@ from urllib.request import urlopen
 from zipfile import BadZipFile
 
 if __package__:
-    from .perfil_pnadc import ESCOLA, RENDA, extrair_perfil, extrair_renda
+    from .perfil_pnadc import CONVIVENCIA, ESCOLA, RENDA, extrair_perfil, extrair_renda
 else:
-    from perfil_pnadc import ESCOLA, RENDA, extrair_perfil, extrair_renda
+    from perfil_pnadc import CONVIVENCIA, ESCOLA, RENDA, extrair_perfil, extrair_renda
 
 
 TABELA = "https://servicodados.ibge.gov.br/api/v3/agregados/6462"
@@ -118,7 +118,7 @@ def consolidar(totais, perfil, renda):
     idades = sorted({k for linha in por_uf.values() for k in linha if k.startswith("idade_")})
     colunas = ["codigo_uf", "sigla_uf", "nome_uf", "trimestre_populacao_idade_escolaridade",
                "ano_renda", "populacao_total", *RENDA, *COLUNAS_ESCOLA.values(),
-               *idades, "visita_renda", "fonte_populacao", "fonte_perfil", "fonte_renda",
+               *idades, *CONVIVENCIA.values(), "visita_renda", "fonte_populacao", "fonte_perfil", "fonte_renda",
                "layout_renda", "coleta_populacao_utc", "coleta_perfil_utc", "coleta_renda_utc"]
     return [{k: por_uf[uf][k] for k in colunas} for uf in sorted(por_uf)]
 

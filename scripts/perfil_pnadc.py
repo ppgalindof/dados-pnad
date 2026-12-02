@@ -27,6 +27,10 @@ CORTES_RENDA = tuple((a + b) // 2 for a, b in zip(MEDIAS_RENDA, MEDIAS_RENDA[1:]
 CLASSES_RENDA = ("DE", "C2", "C1", "B2", "B1", "A")
 RENDA = (*("renda_total_" + classe.lower() for classe in CLASSES_RENDA),
          "renda_sem_informacao", "renda_fora_do_universo")
+CONVIVENCIA = {
+    2: "conjuge_ou_companheiro_do_responsavel_sexo_diferente",
+    3: "conjuge_ou_companheiro_do_responsavel_mesmo_sexo",
+}
 CAMPOS = ("Ano", "Trimestre", "UF", "V1028", "V2009", "VD3004")
 ANUAL = BASE.split("/Trimestral/")[0] + "/Anual/Microdados/Visita"
 CAMPOS_RENDA = ("Ano", "Trimestre", "UF", "V1032", "V2005", "VD5001")
@@ -125,9 +129,15 @@ def tabular_renda(registros, campos, ano, totais):
         peso = float(peso)
         if not math.isfinite(peso) or peso <= 0:
             raise ValueError("Peso anual inválido.")
-        if not condicao.isdigit() or not 1 <= int(condicao) <= 19:
+        if not condicao.isdigit():
             raise ValueError(f"V2005 inesperado: {condicao!r}")
-        if condicao in (b"17", b"18", b"19"):
+        codigo_condicao = int(condicao)
+        if not 1 <= codigo_condicao <= 19:
+            raise ValueError(f"V2005 inesperado: {condicao!r}")
+        relacao = CONVIVENCIA.get(codigo_condicao)
+        if relacao is not None:
+            contagens[uf][relacao] += peso
+        if codigo_condicao >= 17:
             categoria = len(CLASSES_RENDA) + 1
         elif not renda:
             categoria = len(CLASSES_RENDA)
@@ -176,8 +186,10 @@ def extrair_renda(ano, linhas):
     with registros_zip(url, prefixo) as registros:
         contagens = tabular_renda(registros, campos, ano, totais)
     coleta = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    categorias = dict(enumerate(RENDA))
+    categorias.update((coluna, coluna) for coluna in CONVIVENCIA.values())
     return [{"ano": ano, "visita": visita, "codigo_uf": uf, "sigla_uf": total["sigla_uf"],
              "nome_uf": total["nome_uf"], "coluna_renda": descricao,
              "pessoas_estimadas": round(contagens[uf][i]), "extraido_em_utc": coleta,
              "url_fonte": url, "url_layout": layout}
-            for uf, total in totais.items() for i, descricao in enumerate(RENDA)]
+            for uf, total in totais.items() for i, descricao in categorias.items()]

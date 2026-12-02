@@ -10,10 +10,10 @@ from urllib.parse import urlencode
 
 if __package__:
     from .extrair_populacao_pnadc import PASTA_PADRAO, SIGLAS, consultar, gravar
-    from .tratar_pnadc_silver import ESCOLA, NOMES, cabecalhos_renda
+    from .tratar_pnadc_silver import CONJUGES, ESCOLA, NOMES, cabecalhos_renda
 else:
     from extrair_populacao_pnadc import PASTA_PADRAO, SIGLAS, consultar, gravar
-    from tratar_pnadc_silver import ESCOLA, NOMES, cabecalhos_renda
+    from tratar_pnadc_silver import CONJUGES, ESCOLA, NOMES, cabecalhos_renda
 
 
 REFERENCIA = PASTA_PADRAO / "referencia" / "populacao_municipal_2026.json"
@@ -125,7 +125,11 @@ def extrapolar(entrada, referencia):
                              "Atualize a bronze e a silver com mscript.py.")
         conceito = "renda domiciliar total (aproximação ABEP 2026)"
         campos = ("populacao_total", ANUAL, CLASSIFICADA, *faixas, *COBERTURA, *ESCOLA, *idades)
-        if (not idades or set(colunas) != set((*CHAVES, *campos))
+        tem_convivencia = "ano_convivencia_pnadc" in colunas
+        chaves = (*CHAVES, "ano_convivencia_pnadc") if tem_convivencia else CHAVES
+        if tem_convivencia:
+            campos = (*campos, *CONJUGES)
+        if (not idades or set(colunas) != set((*chaves, *campos))
                 or len(colunas) != len(set(colunas))):
             raise ValueError("Cabeçalho da silver incompleto, duplicado ou inesperado.")
         for registro in leitor:
@@ -147,8 +151,18 @@ def extrapolar(entrada, referencia):
             parcelas = {"populacao_total": repartir(origem["populacao_total"], pesos)}
             for grupo in (idades, ESCOLA, (*faixas, *COBERTURA)):
                 parcelas.update(repartir_grupo(origem, grupo, pesos))
+            if tem_convivencia:
+                if registro["ano_convivencia_pnadc"] != registro["ano_renda"]:
+                    raise ValueError(f"Anos de convivência e renda divergentes em {uf}.")
+                demais = origem[ANUAL] - sum(origem[c] for c in CONJUGES)
+                if demais < 0:
+                    raise ValueError(f"Contagem de cônjuges acima da população anual em {uf}.")
+                grupo_convivencia = {c: origem[c] for c in CONJUGES}
+                grupo_convivencia["demais_moradores"] = demais
+                distribuicao = repartir_grupo(grupo_convivencia, tuple(grupo_convivencia), pesos)
+                parcelas.update((c, distribuicao[c]) for c in CONJUGES)
             for i, (codigo, nome, peso) in enumerate(municipios):
-                linha = {c: registro[c] for c in CHAVES}
+                linha = {c: registro[c] for c in chaves}
                 linha.update(codigo_municipio=codigo, nome_municipio=nome,
                              ano_populacao_ibge=referencia["ano"], populacao_municipal_ibge=peso,
                              metodo_perfil="extrapolação proporcional da UF", conceito_renda=conceito,

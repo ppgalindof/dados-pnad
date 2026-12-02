@@ -10,14 +10,15 @@ from urllib.parse import urlsplit
 
 if __package__:
     from .extrair_populacao_pnadc import COLUNAS_ESCOLA, PASTA_PADRAO, SIGLAS, gravar
-    from .perfil_pnadc import CLASSES_RENDA, CORTES_RENDA, RENDA
+    from .perfil_pnadc import CLASSES_RENDA, CONVIVENCIA, CORTES_RENDA, RENDA
 else:
     from extrair_populacao_pnadc import COLUNAS_ESCOLA, PASTA_PADRAO, SIGLAS, gravar
-    from perfil_pnadc import CLASSES_RENDA, CORTES_RENDA, RENDA
+    from perfil_pnadc import CLASSES_RENDA, CONVIVENCIA, CORTES_RENDA, RENDA
 
 
 TRIMESTRE = "trimestre_populacao_idade_escolaridade"
 ESCOLA = tuple(COLUNAS_ESCOLA.values())
+CONJUGES = tuple(CONVIVENCIA.values())
 FONTES = ("fonte_populacao", "fonte_perfil", "fonte_renda", "layout_renda")
 COLETAS = ("coleta_populacao_utc", "coleta_perfil_utc", "coleta_renda_utc")
 FIXAS = ("codigo_uf", "sigla_uf", "nome_uf", TRIMESTRE, "ano_renda", "populacao_total",
@@ -59,7 +60,9 @@ def chave_nome(nome):
 def validar_cabecalho(colunas):
     faltantes = set(FIXAS) - set(colunas)
     idades = sorted(c for c in colunas if re.fullmatch(r"idade_[0-9]{3}", c) and int(c[-3:]) <= 130)
-    extras = set(colunas) - set(FIXAS) - set(idades)
+    extras = set(colunas) - set(FIXAS) - set(idades) - set(CONJUGES)
+    if set(colunas).intersection(CONJUGES) and not set(CONJUGES).issubset(colunas):
+        raise ValueError("As duas colunas de convivência devem aparecer juntas.")
     if "renda_ate_1_4_sm" in colunas:
         raise ValueError("Bronze anterior com faixas per capita. Reextraia os microdados com mscript.py.")
     if len(colunas) != len(set(colunas)):
@@ -94,7 +97,8 @@ def tratar(linha, idades):
         if not re.search(rf"/Visita_{visita}/{pasta}/{nome}_visita{visita}(?:_\d{{8}})?\.{extensao}$", caminho, re.I):
             raise ValueError(f"{campo} diverge da visita ou do ano declarado.")
 
-    for campo in ("populacao_total", *RENDA, *ESCOLA, *idades):
+    conjuges = tuple(c for c in CONJUGES if c in linha)
+    for campo in ("populacao_total", *RENDA, *ESCOLA, *idades, *conjuges):
         if not re.fullmatch(r"[0-9]+", linha[campo]):
             raise ValueError(f"{campo} precisa conter uma contagem inteira não negativa.")
         linha[campo] = int(linha[campo])
@@ -112,6 +116,8 @@ def tratar(linha, idades):
         raise ValueError("Menores de cinco anos divergem entre idade e escolaridade.")
 
     linha["populacao_anual_renda"] = sum(linha[c] for c in RENDA)
+    if sum(linha[c] for c in conjuges) > linha["populacao_anual_renda"]:
+        raise ValueError("Contagem de cônjuges acima da população anual.")
     linha["pessoas_com_renda_classificada"] = (linha["populacao_anual_renda"]
                                                - linha["renda_sem_informacao"]
                                                - linha["renda_fora_do_universo"])
@@ -169,6 +175,9 @@ def processar(entrada, saida):
             linha[campo] = origem[campo]
         for faixa, colunas in faixas_idade.items():
             linha[faixa] = sum(origem[c] for c in colunas)
+        if all(c in origem for c in CONJUGES):
+            linha["ano_convivencia_pnadc"] = origem["ano_renda"]
+            linha.update((c, origem[c]) for c in CONJUGES)
         linhas.append(linha)
     gravar(saida, linhas)
 
